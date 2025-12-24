@@ -3,7 +3,7 @@ import { GoogleGenAI, Type } from "@google/genai";
 import { Product } from "../types";
 
 // Initialize the Gemini API client using the API key from environment variables.
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_API_KEY });
 
 export const getShoppingAdvice = async (query: string, products: Product[]) => {
   try {
