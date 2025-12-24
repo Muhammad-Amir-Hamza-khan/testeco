@@ -1,7 +1,8 @@
 
 export enum UserRole {
   BUYER = 'BUYER',
-  SELLER = 'SELLER'
+  SELLER = 'SELLER',
+  ADMIN = 'ADMIN'
 }
 
 export interface User {

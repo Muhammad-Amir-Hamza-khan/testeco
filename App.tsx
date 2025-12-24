@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, createContext, useContext } from 'react';
 import { HashRouter, Routes, Route, Navigate, Link, useNavigate } from 'react-router-dom';
-import { ShoppingCart, User as UserIcon, LogOut, Menu, X, Search, ShoppingBag, LayoutDashboard, Sparkles, Trash2, Plus, ArrowRight } from 'lucide-react';
+import { ShoppingCart, User as UserIcon, LogOut, Menu, X, Search, ShoppingBag, LayoutDashboard, Sparkles, Trash2, Plus, ArrowRight, ShieldCheck, Users, Package } from 'lucide-react';
 import { User, Product, CartItem, UserRole, Order, FilterState } from './types';
 import { db } from './services/db';
 import { CATEGORIES, BRANDS } from './constants';
@@ -50,6 +50,11 @@ const Navbar = () => {
                 <LayoutDashboard className="w-4 h-4" /> Dashboard
               </Link>
             )}
+            {auth?.user?.role === UserRole.ADMIN && (
+              <Link to="/admin" className="text-gray-600 hover:text-indigo-600 flex items-center gap-1 transition">
+                <ShieldCheck className="w-4 h-4" /> Admin
+              </Link>
+            )}
             <Link to="/cart" className="relative group transition">
               <ShoppingCart className="w-6 h-6 text-gray-600 group-hover:text-indigo-600" />
               {cartCount > 0 && (
@@ -87,6 +92,7 @@ const Navbar = () => {
         <div className="md:hidden bg-white border-t px-4 py-4 flex flex-col space-y-4">
           <Link to="/" onClick={() => setIsMenuOpen(false)}>Shop</Link>
           <Link to="/cart" onClick={() => setIsMenuOpen(false)}>Cart ({cartCount})</Link>
+          {auth?.user?.role === UserRole.ADMIN && <Link to="/admin" onClick={() => setIsMenuOpen(false)}>Admin</Link>}
           {auth?.user ? (
             <>
               <Link to="/profile" onClick={() => setIsMenuOpen(false)}>Profile</Link>
@@ -510,6 +516,112 @@ const SellerDashboard = () => {
   );
 };
 
+const AdminDashboard = () => {
+  const auth = useContext(AuthContext);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [users, setUsers] = useState<User[]>([]);
+  const [activeTab, setActiveTab] = useState<'orders' | 'users'>('orders');
+
+  useEffect(() => {
+    setOrders(db.getOrders());
+    setUsers(db.getUsers());
+  }, []);
+
+  if (auth?.user?.role !== UserRole.ADMIN) return <Navigate to="/" />;
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 py-12">
+      <h1 className="text-3xl font-bold mb-8">Admin Oversight Panel</h1>
+      
+      <div className="flex gap-4 mb-8">
+        <button 
+          onClick={() => setActiveTab('orders')}
+          className={`flex items-center gap-2 px-6 py-3 rounded-xl font-bold transition ${activeTab === 'orders' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-200' : 'bg-white text-gray-500 hover:bg-gray-50'}`}
+        >
+          <Package className="w-5 h-5" /> Orders ({orders.length})
+        </button>
+        <button 
+          onClick={() => setActiveTab('users')}
+          className={`flex items-center gap-2 px-6 py-3 rounded-xl font-bold transition ${activeTab === 'users' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-200' : 'bg-white text-gray-500 hover:bg-gray-50'}`}
+        >
+          <Users className="w-5 h-5" /> Users ({users.length})
+        </button>
+      </div>
+
+      <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
+        {activeTab === 'orders' ? (
+          <table className="w-full">
+            <thead className="bg-gray-50 border-b border-gray-100">
+              <tr>
+                <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Order ID</th>
+                <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Buyer</th>
+                <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Total</th>
+                <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Date</th>
+                <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {orders.map(o => {
+                const buyer = users.find(u => u.id === o.buyerId);
+                return (
+                  <tr key={o.id}>
+                    <td className="px-6 py-4 font-mono font-bold text-gray-600">#{o.id}</td>
+                    <td className="px-6 py-4">
+                      <div className="flex flex-col">
+                        <span className="font-medium text-gray-900">{buyer?.name || 'Unknown'}</span>
+                        <span className="text-xs text-gray-400">{buyer?.email || o.buyerId}</span>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 font-bold text-indigo-600">${o.total.toFixed(2)}</td>
+                    <td className="px-6 py-4 text-gray-500 text-sm">{new Date(o.createdAt).toLocaleDateString()}</td>
+                    <td className="px-6 py-4">
+                      <span className="px-2 py-1 bg-yellow-50 text-yellow-700 rounded-lg text-xs font-bold">{o.status.toUpperCase()}</span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        ) : (
+          <table className="w-full">
+            <thead className="bg-gray-50 border-b border-gray-100">
+              <tr>
+                <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">User</th>
+                <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Email</th>
+                <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Role</th>
+                <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {users.map(u => (
+                <tr key={u.id}>
+                  <td className="px-6 py-4 font-medium text-gray-900">{u.name}</td>
+                  <td className="px-6 py-4 text-gray-600">{u.email}</td>
+                  <td className="px-6 py-4">
+                    <span className={`px-2 py-1 rounded-lg text-xs font-bold ${
+                      u.role === UserRole.ADMIN ? 'bg-purple-50 text-purple-700' :
+                      u.role === UserRole.SELLER ? 'bg-orange-50 text-orange-700' :
+                      'bg-indigo-50 text-indigo-700'
+                    }`}>
+                      {u.role}
+                    </span>
+                  </td>
+                  <td className="px-6 py-4">
+                    <span className="text-green-600 font-medium text-sm">Active</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {(activeTab === 'orders' ? orders.length : users.length) === 0 && (
+          <div className="p-20 text-center text-gray-400">No data to display.</div>
+        )}
+      </div>
+    </div>
+  );
+};
+
 const LoginPage = () => {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<UserRole>(UserRole.BUYER);
@@ -545,20 +657,27 @@ const LoginPage = () => {
         </div>
         <div>
           <label className="block text-sm font-bold text-gray-700 mb-2">I am a...</label>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-3 gap-2">
             <button 
               type="button"
               onClick={() => setRole(UserRole.BUYER)}
-              className={`py-3 rounded-xl border-2 font-bold transition ${role === UserRole.BUYER ? 'border-indigo-600 bg-indigo-50 text-indigo-600' : 'border-gray-100 bg-gray-50 text-gray-400'}`}
+              className={`py-3 rounded-xl border-2 font-bold transition text-xs ${role === UserRole.BUYER ? 'border-indigo-600 bg-indigo-50 text-indigo-600' : 'border-gray-100 bg-gray-50 text-gray-400'}`}
             >
               Buyer
             </button>
             <button 
               type="button"
               onClick={() => setRole(UserRole.SELLER)}
-              className={`py-3 rounded-xl border-2 font-bold transition ${role === UserRole.SELLER ? 'border-indigo-600 bg-indigo-50 text-indigo-600' : 'border-gray-100 bg-gray-50 text-gray-400'}`}
+              className={`py-3 rounded-xl border-2 font-bold transition text-xs ${role === UserRole.SELLER ? 'border-indigo-600 bg-indigo-50 text-indigo-600' : 'border-gray-100 bg-gray-50 text-gray-400'}`}
             >
               Seller
+            </button>
+            <button 
+              type="button"
+              onClick={() => setRole(UserRole.ADMIN)}
+              className={`py-3 rounded-xl border-2 font-bold transition text-xs ${role === UserRole.ADMIN ? 'border-indigo-600 bg-indigo-50 text-indigo-600' : 'border-gray-100 bg-gray-50 text-gray-400'}`}
+            >
+              Admin
             </button>
           </div>
         </div>
@@ -659,11 +778,12 @@ const App = () => {
   }, [cart]);
 
   const login = (email: string, role: UserRole) => {
-    const users = JSON.parse(localStorage.getItem('lumina_users') || '[]');
+    const users = db.getUsers();
     let found = users.find((u: User) => u.email === email && u.role === role);
     if (!found) {
       found = { id: Math.random().toString(36).substr(2, 9), name: email.split('@')[0], email, role };
-      localStorage.setItem('lumina_users', JSON.stringify([...users, found]));
+      const currentUsers = JSON.parse(localStorage.getItem('lumina_users') || '[]');
+      localStorage.setItem('lumina_users', JSON.stringify([...currentUsers, found]));
     }
     setUser(found);
     localStorage.setItem('lumina_current_user', JSON.stringify(found));
@@ -705,6 +825,7 @@ const App = () => {
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/dashboard" element={<SellerDashboard />} />
+                <Route path="/admin" element={<AdminDashboard />} />
                 <Route path="*" element={<Navigate to="/" />} />
               </Routes>
             </main>

@@ -17,7 +17,8 @@ export const db = {
     if (!localStorage.getItem(KEYS.USERS)) {
       localStorage.setItem(KEYS.USERS, JSON.stringify([
         { id: 'user1', name: 'John Doe', email: 'john@example.com', role: 'BUYER' },
-        { id: 'seller1', name: 'Mega Store', email: 'seller@example.com', role: 'SELLER' }
+        { id: 'seller1', name: 'Mega Store', email: 'seller@example.com', role: 'SELLER' },
+        { id: 'admin1', name: 'System Admin', email: 'admin@lumina.com', role: 'ADMIN' }
       ]));
     }
     if (!localStorage.getItem(KEYS.ORDERS)) {
@@ -27,6 +28,10 @@ export const db = {
 
   getProducts: (): Product[] => {
     return JSON.parse(localStorage.getItem(KEYS.PRODUCTS) || '[]');
+  },
+
+  getUsers: (): User[] => {
+    return JSON.parse(localStorage.getItem(KEYS.USERS) || '[]');
   },
 
   saveProduct: (product: Product) => {
