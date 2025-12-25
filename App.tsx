@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, createContext, useContext, useRef } from 'react';
 import { HashRouter, Routes, Route, Navigate, Link, useNavigate } from 'react-router-dom';
-import { ShoppingCart, User as UserIcon, LogOut, Menu, X, Search, ShoppingBag, LayoutDashboard, Sparkles, Trash2, Plus, ArrowRight, ShieldCheck, Users, Package, Camera, Upload, RefreshCw } from 'lucide-react';
+import { ShoppingCart, User as UserIcon, LogOut, Menu, X, Search, ShoppingBag, LayoutDashboard, Sparkles, Trash2, Plus, ArrowRight, ShieldCheck, Users, Package, Camera, Upload, RefreshCw, Star, Store } from 'lucide-react';
 import { User, Product, CartItem, UserRole, Order, FilterState } from './types';
 import { db } from './services/db';
 import { CATEGORIES, BRANDS } from './constants';
@@ -117,20 +117,28 @@ const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
           alt={product.title} 
           className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
         />
-        <div className="absolute top-2 right-2 bg-white/90 backdrop-blur-sm px-2 py-1 rounded-lg text-xs font-bold text-indigo-600">
-          {product.category}
+        <div className="absolute top-2 right-2 flex flex-col items-end gap-1">
+          <div className="bg-white/90 backdrop-blur-sm px-2 py-1 rounded-lg text-[10px] font-bold text-indigo-600 shadow-sm uppercase tracking-wider">
+            {product.category}
+          </div>
         </div>
       </div>
       <div className="p-4">
-        <div className="flex justify-between items-start mb-1">
-          <h3 className="font-semibold text-gray-900 group-hover:text-indigo-600 transition truncate pr-4">{product.title}</h3>
-          <p className="text-indigo-600 font-bold">${product.price.toFixed(2)}</p>
+        <div className="mb-2">
+          <div className="flex items-center gap-1 text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-1">
+            <Store className="w-3 h-3" />
+            <span>Sold by: {product.sellerName || 'Unknown Seller'}</span>
+          </div>
+          <div className="flex justify-between items-start">
+            <h3 className="font-semibold text-gray-900 group-hover:text-indigo-600 transition truncate pr-4">{product.title}</h3>
+            <p className="text-indigo-600 font-bold">${product.price.toFixed(2)}</p>
+          </div>
         </div>
         <p className="text-gray-500 text-sm line-clamp-2 mb-4 h-10">{product.description}</p>
         <div className="flex items-center justify-between mt-auto">
-          <div className="flex items-center text-yellow-500">
-            <span className="text-sm font-bold mr-1">★</span>
-            <span className="text-sm text-gray-600">{product.rating}</span>
+          <div className="flex items-center text-yellow-500 bg-yellow-50 px-2 py-1 rounded-lg">
+            <Star className="w-3 h-3 fill-current mr-1" />
+            <span className="text-xs font-bold text-yellow-700">{product.rating}</span>
           </div>
           <button 
             onClick={(e) => { e.preventDefault(); cartCtx?.addToCart(product); }}
@@ -352,9 +360,10 @@ const CartPage = () => {
       buyerId: auth.user.id,
       items: cartCtx.cart,
       total: cartCtx.total,
-      status: 'pending',
+      status: 'completed', // For demo auto-complete so user can rate
       createdAt: new Date().toISOString(),
-      shippingAddress: '123 Lumina St, Dream City'
+      shippingAddress: '123 Lumina St, Dream City',
+      isRated: false
     };
     db.addOrder(newOrder);
     cartCtx.clearCart();
@@ -372,7 +381,10 @@ const CartPage = () => {
               <img src={item.imageUrl} alt={item.title} className="w-24 h-24 object-cover rounded-xl" />
               <div className="flex-1">
                 <h3 className="font-bold text-lg">{item.title}</h3>
-                <p className="text-gray-500 text-sm mb-2">{item.category}</p>
+                <div className="flex items-center gap-2 text-xs text-gray-400 mb-1">
+                  <Store className="w-3 h-3" />
+                  <span>{item.sellerName}</span>
+                </div>
                 <div className="flex items-center justify-between">
                   <p className="text-indigo-600 font-bold">${item.price.toFixed(2)}</p>
                   <p className="text-gray-500 text-sm">Qty: {item.quantity}</p>
@@ -439,8 +451,10 @@ const SellerDashboard = () => {
       ...newProduct as Product,
       id: Math.random().toString(36).substr(2, 9),
       sellerId: auth?.user?.id || '',
+      sellerName: auth?.user?.name || 'Store',
       brand: 'Lumina',
-      rating: 5.0
+      rating: 5.0,
+      ratingCount: 1
     };
     db.saveProduct(p);
     setProducts([...products, p]);
@@ -801,12 +815,29 @@ const LoginPage = () => {
 const ProfilePage = () => {
   const auth = useContext(AuthContext);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [ratingOrder, setRatingOrder] = useState<Order | null>(null);
+  const [currentRating, setCurrentRating] = useState<Record<string, number>>({});
 
   useEffect(() => {
+    refreshOrders();
+  }, [auth]);
+
+  const refreshOrders = () => {
     if (auth?.user) {
       setOrders(db.getOrders().filter(o => o.buyerId === auth.user?.id));
     }
-  }, [auth]);
+  };
+
+  const handleRatingSubmit = (order: Order) => {
+    Object.entries(currentRating).forEach(([productId, rating]) => {
+      db.updateProductRating(productId, rating);
+    });
+    db.markOrderAsRated(order.id);
+    setRatingOrder(null);
+    setCurrentRating({});
+    refreshOrders();
+    alert("Thanks for your feedback!");
+  };
 
   if (!auth?.user) return <Navigate to="/login" />;
 
@@ -828,13 +859,31 @@ const ProfilePage = () => {
         {orders.length > 0 ? orders.map(order => (
           <div key={order.id} className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
             <div className="p-6 border-b flex justify-between items-center bg-gray-50/50">
-              <div>
-                <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Order ID</p>
-                <p className="font-mono font-bold text-gray-900">#{order.id}</p>
+              <div className="flex gap-8">
+                <div>
+                  <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Order ID</p>
+                  <p className="font-mono font-bold text-gray-900">#{order.id}</p>
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Date</p>
+                  <p className="text-sm font-bold text-gray-700">{new Date(order.createdAt).toLocaleDateString()}</p>
+                </div>
               </div>
-              <div className="text-right">
-                <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Status</p>
-                <span className="text-sm font-bold text-green-600">{order.status.toUpperCase()}</span>
+              <div className="text-right flex flex-col items-end gap-2">
+                <span className="px-2 py-1 bg-green-50 text-green-700 text-[10px] font-bold rounded uppercase tracking-wider">{order.status}</span>
+                {!order.isRated && order.status === 'completed' && (
+                  <button 
+                    onClick={() => setRatingOrder(order)}
+                    className="flex items-center gap-1 text-indigo-600 font-bold text-xs hover:underline"
+                  >
+                    <Star className="w-3 h-3" /> Rate items
+                  </button>
+                )}
+                {order.isRated && (
+                  <div className="flex items-center gap-1 text-gray-400 font-bold text-xs">
+                    <Star className="w-3 h-3 fill-current" /> Rated
+                  </div>
+                )}
               </div>
             </div>
             <div className="p-6">
@@ -843,7 +892,12 @@ const ProfilePage = () => {
                   <img src={item.imageUrl} className="w-12 h-12 rounded-lg object-cover" alt="" />
                   <div className="flex-1">
                     <p className="font-bold text-gray-900">{item.title}</p>
-                    <p className="text-gray-500 text-sm">Qty: {item.quantity}</p>
+                    <div className="flex items-center gap-2 text-[10px] text-gray-400">
+                      <Store className="w-3 h-3" />
+                      <span>{item.sellerName}</span>
+                      <span className="mx-1">•</span>
+                      <span>Qty: {item.quantity}</span>
+                    </div>
                   </div>
                   <p className="font-bold text-gray-900">${(item.price * item.quantity).toFixed(2)}</p>
                 </div>
@@ -861,6 +915,56 @@ const ProfilePage = () => {
           </div>
         )}
       </div>
+
+      {/* Rating Modal */}
+      {ratingOrder && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-8 w-full max-w-lg shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-2xl font-bold">Rate Your Experience</h2>
+              <button onClick={() => setRatingOrder(null)} className="p-2 hover:bg-gray-100 rounded-full transition"><X className="w-5 h-5" /></button>
+            </div>
+            <p className="text-gray-500 mb-6">How was your experience with these items and sellers?</p>
+            
+            <div className="space-y-6 mb-8 max-h-[50vh] overflow-y-auto pr-2 custom-scrollbar">
+              {ratingOrder.items.map(item => (
+                <div key={item.id} className="space-y-3">
+                  <div className="flex items-center gap-3">
+                    <img src={item.imageUrl} className="w-10 h-10 rounded-lg object-cover" alt="" />
+                    <div>
+                      <p className="font-bold text-sm text-gray-900">{item.title}</p>
+                      <p className="text-[10px] text-indigo-600 font-bold uppercase tracking-wider">{item.sellerName}</p>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    {[1, 2, 3, 4, 5].map(star => (
+                      <button 
+                        key={star}
+                        onClick={() => setCurrentRating(prev => ({ ...prev, [item.id]: star }))}
+                        className={`p-2 rounded-xl transition-all ${
+                          (currentRating[item.id] || 0) >= star 
+                            ? 'text-yellow-500 bg-yellow-50 scale-110' 
+                            : 'text-gray-300 bg-gray-50 hover:bg-gray-100'
+                        }`}
+                      >
+                        <Star className={`w-6 h-6 ${(currentRating[item.id] || 0) >= star ? 'fill-current' : ''}`} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <button 
+              disabled={Object.keys(currentRating).length === 0}
+              onClick={() => handleRatingSubmit(ratingOrder)}
+              className="w-full bg-indigo-600 text-white py-4 rounded-2xl font-bold hover:bg-indigo-700 transition disabled:opacity-50"
+            >
+              Submit Reviews
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -932,7 +1036,8 @@ const App = () => {
 
   const clearCart = () => setCart([]);
 
-  const total = cart.reduce((acc, item) => acc + (item.price * item.quantity), 0);
+  // Fix: Explicitly type accumulator and item to avoid 'unknown' type errors during reduction on line 833.
+  const total = cart.reduce((acc: number, item: CartItem) => acc + (item.price * item.quantity), 0);
 
   return (
     <AuthContext.Provider value={{ user, login, logout }}>

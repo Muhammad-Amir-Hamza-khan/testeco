@@ -23,8 +23,10 @@ export interface Product {
   brand: string;
   stock: number;
   sellerId: string;
+  sellerName?: string; // Cache for display
   imageUrl: string;
   rating: number;
+  ratingCount?: number; // Track number of ratings
 }
 
 export interface CartItem extends Product {
@@ -39,6 +41,7 @@ export interface Order {
   status: 'pending' | 'completed' | 'shipped';
   createdAt: string;
   shippingAddress: string;
+  isRated?: boolean;
 }
 
 export interface FilterState {
