@@ -30,7 +30,8 @@ const Navbar = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const navigate = useNavigate();
 
-  const cartCount = cartCtx?.cart.reduce((acc, item) => acc + item.quantity, 0) || 0;
+  // Added generic type <number> and optional chaining to ensure cart reduction works correctly with the context.
+  const cartCount = cartCtx?.cart?.reduce<number>((acc, item) => acc + item.quantity, 0) || 0;
 
   return (
     <nav className="bg-white border-b sticky top-0 z-50">
@@ -1036,8 +1037,8 @@ const App = () => {
 
   const clearCart = () => setCart([]);
 
-  // Fix: Explicitly type accumulator and item to avoid 'unknown' type errors during reduction on line 833.
-  const total = cart.reduce((acc: number, item: CartItem) => acc + (item.price * item.quantity), 0);
+  // Fix: Explicitly provide the generic type <number> to reduce to avoid 'unknown' type errors during compilation.
+  const total = cart.reduce<number>((acc, item) => acc + (item.price * item.quantity), 0);
 
   return (
     <AuthContext.Provider value={{ user, login, logout }}>
