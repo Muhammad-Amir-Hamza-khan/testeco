@@ -1,7 +1,7 @@
 
-import React, { useState, useEffect, createContext, useContext } from 'react';
+import React, { useState, useEffect, createContext, useContext, useRef } from 'react';
 import { HashRouter, Routes, Route, Navigate, Link, useNavigate } from 'react-router-dom';
-import { ShoppingCart, User as UserIcon, LogOut, Menu, X, Search, ShoppingBag, LayoutDashboard, Sparkles, Trash2, Plus, ArrowRight, ShieldCheck, Users, Package } from 'lucide-react';
+import { ShoppingCart, User as UserIcon, LogOut, Menu, X, Search, ShoppingBag, LayoutDashboard, Sparkles, Trash2, Plus, ArrowRight, ShieldCheck, Users, Package, Camera, Upload, RefreshCw } from 'lucide-react';
 import { User, Product, CartItem, UserRole, Order, FilterState } from './types';
 import { db } from './services/db';
 import { CATEGORIES, BRANDS } from './constants';
@@ -10,7 +10,7 @@ import { getShoppingAdvice } from './services/gemini';
 // --- Contexts ---
 const AuthContext = createContext<{
   user: User | null;
-  login: (email: string, role: UserRole) => void;
+  login: (email: string, password: string, role: UserRole) => void;
   logout: () => void;
 } | undefined>(undefined);
 
@@ -107,12 +107,11 @@ const Navbar = () => {
   );
 };
 
-// Use React.FC to properly handle standard props like 'key' in a TypeScript environment.
 const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
   const cartCtx = useContext(CartContext);
   return (
     <div className="group bg-white rounded-2xl overflow-hidden border border-gray-100 hover:shadow-xl transition-all duration-300">
-      <Link to={`/product/${product.id}`} className="block relative aspect-square overflow-hidden bg-gray-100">
+      <div className="block relative aspect-square overflow-hidden bg-gray-100">
         <img 
           src={product.imageUrl} 
           alt={product.title} 
@@ -121,7 +120,7 @@ const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
         <div className="absolute top-2 right-2 bg-white/90 backdrop-blur-sm px-2 py-1 rounded-lg text-xs font-bold text-indigo-600">
           {product.category}
         </div>
-      </Link>
+      </div>
       <div className="p-4">
         <div className="flex justify-between items-start mb-1">
           <h3 className="font-semibold text-gray-900 group-hover:text-indigo-600 transition truncate pr-4">{product.title}</h3>
@@ -420,14 +419,22 @@ const SellerDashboard = () => {
   const [products, setProducts] = useState<Product[]>([]);
   const [isAdding, setIsAdding] = useState(false);
   const [newProduct, setNewProduct] = useState<Partial<Product>>({
-    title: '', description: '', price: 0, category: CATEGORIES[0], stock: 0, imageUrl: 'https://picsum.photos/seed/new/600/600'
+    title: '', description: '', price: 0, category: CATEGORIES[0], stock: 0, imageUrl: ''
   });
+  const [isCameraActive, setIsCameraActive] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setProducts(db.getProducts().filter(p => p.sellerId === auth?.user?.id));
   }, [auth]);
 
   const handleAdd = () => {
+    if (!newProduct.imageUrl) {
+      alert("Please provide a product image");
+      return;
+    }
     const p: Product = {
       ...newProduct as Product,
       id: Math.random().toString(36).substr(2, 9),
@@ -438,6 +445,55 @@ const SellerDashboard = () => {
     db.saveProduct(p);
     setProducts([...products, p]);
     setIsAdding(false);
+    setNewProduct({ title: '', description: '', price: 0, category: CATEGORIES[0], stock: 0, imageUrl: '' });
+  };
+
+  const startCamera = async () => {
+    setIsCameraActive(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+    } catch (err) {
+      console.error("Camera error:", err);
+      alert("Could not access camera");
+      setIsCameraActive(false);
+    }
+  };
+
+  const capturePhoto = () => {
+    if (videoRef.current && canvasRef.current) {
+      const context = canvasRef.current.getContext('2d');
+      if (context) {
+        canvasRef.current.width = videoRef.current.videoWidth;
+        canvasRef.current.height = videoRef.current.videoHeight;
+        context.drawImage(videoRef.current, 0, 0);
+        const dataUrl = canvasRef.current.toDataURL('image/jpeg');
+        setNewProduct({ ...newProduct, imageUrl: dataUrl });
+        stopCamera();
+      }
+    }
+  };
+
+  const stopCamera = () => {
+    if (videoRef.current && videoRef.current.srcObject) {
+      const stream = videoRef.current.srcObject as MediaStream;
+      stream.getTracks().forEach(track => track.stop());
+      videoRef.current.srcObject = null;
+    }
+    setIsCameraActive(false);
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setNewProduct({ ...newProduct, imageUrl: reader.result as string });
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const handleDelete = (id: string) => {
@@ -460,23 +516,60 @@ const SellerDashboard = () => {
       </div>
 
       {isAdding && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl p-8 w-full max-w-lg shadow-2xl animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-8 w-full max-w-lg shadow-2xl animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto">
             <h2 className="text-2xl font-bold mb-6">List New Product</h2>
             <div className="space-y-4">
-              <input placeholder="Title" className="w-full p-3 bg-gray-50 border rounded-xl" onChange={e => setNewProduct({...newProduct, title: e.target.value})} />
-              <textarea placeholder="Description" className="w-full p-3 bg-gray-50 border rounded-xl" onChange={e => setNewProduct({...newProduct, description: e.target.value})} />
-              <div className="grid grid-cols-2 gap-4">
-                <input type="number" placeholder="Price" className="p-3 bg-gray-50 border rounded-xl" onChange={e => setNewProduct({...newProduct, price: parseFloat(e.target.value)})} />
-                <input type="number" placeholder="Stock" className="p-3 bg-gray-50 border rounded-xl" onChange={e => setNewProduct({...newProduct, stock: parseInt(e.target.value)})} />
+              <div className="relative aspect-video bg-gray-100 rounded-2xl overflow-hidden border-2 border-dashed border-gray-200 flex items-center justify-center">
+                {isCameraActive ? (
+                  <div className="relative w-full h-full">
+                    <video ref={videoRef} autoPlay playsInline className="w-full h-full object-cover" />
+                    <button onClick={capturePhoto} className="absolute bottom-4 left-1/2 -translate-x-1/2 p-4 bg-white rounded-full shadow-lg hover:scale-110 transition active:scale-95">
+                      <Camera className="w-6 h-6 text-indigo-600" />
+                    </button>
+                    <button onClick={stopCamera} className="absolute top-4 right-4 p-2 bg-black/50 text-white rounded-full">
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+                ) : newProduct.imageUrl ? (
+                  <div className="relative w-full h-full">
+                    <img src={newProduct.imageUrl} className="w-full h-full object-cover" />
+                    <button onClick={() => setNewProduct({ ...newProduct, imageUrl: '' })} className="absolute top-2 right-2 p-1.5 bg-red-500 text-white rounded-full">
+                      <RefreshCw className="w-4 h-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center gap-4 text-gray-400 p-8 text-center">
+                    <div className="flex gap-4">
+                      <button onClick={startCamera} className="p-4 bg-white rounded-2xl shadow-sm border border-gray-100 hover:border-indigo-600 transition flex flex-col items-center gap-2 text-gray-600">
+                        <Camera className="w-6 h-6 text-indigo-600" />
+                        <span className="text-xs font-bold">Camera</span>
+                      </button>
+                      <button onClick={() => fileInputRef.current?.click()} className="p-4 bg-white rounded-2xl shadow-sm border border-gray-100 hover:border-indigo-600 transition flex flex-col items-center gap-2 text-gray-600">
+                        <Upload className="w-6 h-6 text-indigo-600" />
+                        <span className="text-xs font-bold">Upload</span>
+                      </button>
+                    </div>
+                    <p className="text-sm">Provide a clear image of your product</p>
+                    <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={handleFileUpload} />
+                    <canvas ref={canvasRef} className="hidden" />
+                  </div>
+                )}
               </div>
-              <select className="w-full p-3 bg-gray-50 border rounded-xl" onChange={e => setNewProduct({...newProduct, category: e.target.value})}>
+
+              <input placeholder="Title" className="w-full p-3 bg-gray-50 border rounded-xl" value={newProduct.title} onChange={e => setNewProduct({...newProduct, title: e.target.value})} />
+              <textarea placeholder="Description" className="w-full p-3 bg-gray-50 border rounded-xl" value={newProduct.description} onChange={e => setNewProduct({...newProduct, description: e.target.value})} />
+              <div className="grid grid-cols-2 gap-4">
+                <input type="number" placeholder="Price" className="p-3 bg-gray-50 border rounded-xl" value={newProduct.price || ''} onChange={e => setNewProduct({...newProduct, price: parseFloat(e.target.value)})} />
+                <input type="number" placeholder="Stock" className="p-3 bg-gray-50 border rounded-xl" value={newProduct.stock || ''} onChange={e => setNewProduct({...newProduct, stock: parseInt(e.target.value)})} />
+              </div>
+              <select className="w-full p-3 bg-gray-50 border rounded-xl" value={newProduct.category} onChange={e => setNewProduct({...newProduct, category: e.target.value})}>
                 {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
             <div className="flex gap-4 mt-8">
               <button onClick={() => setIsAdding(false)} className="flex-1 py-3 font-bold text-gray-500 hover:text-gray-700 transition">Cancel</button>
-              <button onClick={handleAdd} className="flex-1 py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition">Create Listing</button>
+              <button onClick={handleAdd} className="flex-1 py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition shadow-lg shadow-indigo-100">Create Listing</button>
             </div>
           </div>
         </div>
@@ -624,13 +717,18 @@ const AdminDashboard = () => {
 
 const LoginPage = () => {
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [role, setRole] = useState<UserRole>(UserRole.BUYER);
   const auth = useContext(AuthContext);
   const navigate = useNavigate();
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
-    auth?.login(email, role);
+    if (!password) {
+      alert("Password is required");
+      return;
+    }
+    auth?.login(email, password, role);
     navigate('/');
   };
 
@@ -653,6 +751,17 @@ const LoginPage = () => {
             placeholder="name@example.com"
             value={email}
             onChange={e => setEmail(e.target.value)}
+          />
+        </div>
+        <div>
+          <label className="block text-sm font-bold text-gray-700 mb-2">Password</label>
+          <input 
+            type="password" 
+            required 
+            className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-600 focus:bg-white transition"
+            placeholder="••••••••"
+            value={password}
+            onChange={e => setPassword(e.target.value)}
           />
         </div>
         <div>
@@ -777,14 +886,27 @@ const App = () => {
     localStorage.setItem('lumina_cart', JSON.stringify(cart));
   }, [cart]);
 
-  const login = (email: string, role: UserRole) => {
+  const login = (email: string, password: string, role: UserRole) => {
     const users = db.getUsers();
     let found = users.find((u: User) => u.email === email && u.role === role);
-    if (!found) {
-      found = { id: Math.random().toString(36).substr(2, 9), name: email.split('@')[0], email, role };
+    
+    if (found) {
+      if (found.password !== password) {
+        alert("Incorrect password");
+        return;
+      }
+    } else {
+      found = { 
+        id: Math.random().toString(36).substr(2, 9), 
+        name: email.split('@')[0], 
+        email, 
+        password, 
+        role 
+      };
       const currentUsers = JSON.parse(localStorage.getItem('lumina_users') || '[]');
       localStorage.setItem('lumina_users', JSON.stringify([...currentUsers, found]));
     }
+    
     setUser(found);
     localStorage.setItem('lumina_current_user', JSON.stringify(found));
   };
